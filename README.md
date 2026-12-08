@@ -49,3 +49,46 @@ Para manter o histórico do repositório auditável e coerente:
 
 `git tag -a v1.0.2 -m "Rollback para 1.0"`
 `git push origin main --tags`
+
+
+## Arquitetura da Solução e Diagrama do Pipeline 
+
+```mermaid
+flowchart LR
+    Dev[Developer / Git Push] --> GHA[GitHub Actions CI/CD]
+    subgraph DevSecOps
+        GHA --> Jest[Testes Unitários - Jest]
+        Jest --> SCA[Auditoria NPM - SCA]
+        SCA --> SAST[Análise Estática - Semgrep]
+        SAST --> Build[Docker Build]
+        Build --> Trivy[Scan de Vulnerabilidades - Trivy]
+    end
+    Trivy -->|Aprovado| GHCR[(GitHub Container Registry)]
+    
+    subgraph Observabilidade & Produção
+        GHCR --> Web[Nginx Web App :8080]
+        Web --> Redis[(Redis Cache :6379)]
+        Web --> Exporter[Nginx Exporter :9113]
+        cAdvisor[cAdvisor - CPU/RAM] --> Prom[(Prometheus :9090)]
+        Exporter --> Prom
+        Prom --> Grafana[Grafana Dashboard :3000]
+    end
+
+   ## Relatório Simplificado de Análise de Riscos e Post-Mortem
+
+### 1. Análise de Riscos (Preventiva)
+| Risco Identificado | Severidade | Mitigação Implementada |
+| :--- | :--- | :--- |
+| **Vulnerabilidades em dependências ou imagem base** | Alta | Bloqueio automático de deploy via `npm audit` (SCA) e scanner **Trivy** (`exit-code: 1` para falhas críticas) antes do envio ao GHCR. |
+| **Exposição de rotas internas de telemetria** | Média | Restrição de acesso ao endpoint `/stub_status` no `nginx.conf` apenas para `127.0.0.1` e a sub-rede interna do Docker (`172.16.0.0/12`). |
+| **Indisponibilidade silenciosa em produção** | Média | Coleta contínua a cada 5s via **Prometheus** e painel visual de disponibilidade (`Up/Down`) e tráfego no **Grafana**. |
+
+### 2. Relatório de Post-Mortem (Incidente Real na Implantação da Stack)
+* **Resumo do Incidente:** Durante a subida inicial da stack de observabilidade, a aplicação web (`editor_markdown_app`) não respondia na porta `8080` e o dashboard do Grafana exibia `No data`.
+* **Causa Raiz:** 
+  1. Duplicação de instruções `FROM` no `Dockerfile`, impedindo a aplicação correta da configuração personalizada do Nginx.
+  2. Seleção do `datasource` padrão (`default`) no painel do Grafana em vez da instância configurada do `prometheus`.
+* **Detecção:** Identificado via inspeção de logs do contêiner (`docker logs editor_markdown_app`) e verificação de status do alvo no Grafana.
+* **Resolução:** Limpeza do `Dockerfile` para estágio único, reconstrução forçada dos contêineres (`docker compose up -d --build --force-recreate`) e apontamento do `datasource` para o Prometheus.
+* **Lição Aprendida:** Padronizar templates de `Dockerfile` e validar o `datasource` imediatamente após o provisionamento dos painéis de telemetria.
+

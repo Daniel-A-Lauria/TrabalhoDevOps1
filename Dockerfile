@@ -3,11 +3,10 @@ FROM nginx:alpine
 # Limpa o conteúdo padrão do Nginx
 RUN rm -rf /usr/share/nginx/html/*
 
-# Copia todo o conteúdo da pasta do projeto para o Nginx
+# Copia a configuração personalizada com /stub_status e os arquivos do site
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY . /usr/share/nginx/html/
 
-# Porta padrão de HTTP
 EXPOSE 80
 
-# Inicia o servidor Web
 CMD ["nginx", "-g", "daemon off;"]

@@ -1,4 +1,4 @@
-name: Pipeline CD - Build, Versionamento e Deploy no GHCR
+name: Pipeline DevSecOps - Testes, SAST, Trivy e CD no GHCR
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
       - 'v*.*.*'
 
 jobs:
-  test:
-    name: Executar Testes Unitários
+  test-and-sast:
+    name: Testes Unitários e Segurança Estática (SAST/SCA)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do Repositório
@@ -23,16 +23,27 @@ jobs:
       - name: Instalar Dependências
         run: npm ci
 
-      - name: Executar Testes
+      - name: Executar Testes Unitários (Jest)
         run: npm test
 
+      # SCA: Verifica vulnerabilidades conhecidas nas bibliotecas do package-lock.json
+      - name: Auditoria de Segurança nas Dependências (SCA)
+        run: npm audit --audit-level=high
+
+      # SAST: Análise estática do código-fonte JavaScript em busca de falhas de segurança
+      - name: Análise Estática de Código (SAST - Semgrep)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/javascript
+
   build-and-push:
-    name: Build e Publicação no GHCR
-    needs: test
+    name: Build, Scan Trivy e Publicação no GHCR
+    needs: test-and-sast
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      security-events: write
 
     steps:
       - name: Checkout do Repositório
@@ -57,8 +68,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Build da imagem e envio ao registo
-      - name: Construir e Publicar Imagem
+      # Constrói a imagem localmente no runner para inspecioná-la antes do envio
+      - name: Build da Imagem Docker para Escaneamento
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: ghcr.io/${{ github.repository }}:scan-temp
+
+      # Trivy: Escaneia sistema operacional (Alpine/Nginx) e pacotes da imagem
+      - name: Escaneamento de Vulnerabilidades de Contêiner (Trivy)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ghcr.io/${{ github.repository }}:scan-temp
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL'
+
+      # Só envia ao GHCR se a imagem passou limpa pelo Trivy
+      - name: Publicar Imagem Validada no GHCR
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -70,5 +100,5 @@ jobs:
       - name: Simulação de Deploy
         run: |
           echo "Ambiente: Produção"
-          echo "Imagem descarregada: ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version || 'latest' }}"
+          echo "Imagem validada e descarregada: ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version || 'latest' }}"
           echo "Aplicação reiniciada e pronta para tráfego."

@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # Métricas de tráfego e conexões do site (Nginx)
+  - job_name: 'nginx-site'
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+
+  # Métricas de consumo de CPU e Memória dos containers
+  - job_name: 'containers-recursos'
+    static_configs:
+      - targets: ['cadvisor:8080']
