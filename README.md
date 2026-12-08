@@ -92,3 +92,7 @@ flowchart LR
 * **Resolução:** Limpeza do `Dockerfile` para estágio único, reconstrução forçada dos contêineres (`docker compose up -d --build --force-recreate`) e apontamento do `datasource` para o Prometheus.
 * **Lição Aprendida:** Padronizar templates de `Dockerfile` e validar o `datasource` imediatamente após o provisionamento dos painéis de telemetria.
 
+### 3. Evidência de Bloqueio de Segurança na Pipeline (SCA)
+* **Ocorrência:** Durante a validação da pipeline DevSecOps no GitHub Actions, a etapa de auditoria de dependências (`npm audit --audit-level=high`) bloqueou automaticamente o fluxo (`exit code 1`) ao identificar 23 vulnerabilidades (incluindo 4 de severidade alta e 1 crítica) em subdependências transitivas como `undici`, `ws` e `source-map-js`.
+* **Análise Técnica:** Os pacotes afetados pertenciam exclusivamente ao ambiente de testes (Jest/JSDOM) e não eram empacotados na imagem final do Nginx, mas a regra de bloqueio agiu como portão de segurança (*Security Gate*) para impedir a progressão sem triagem.
+* **Resolução:** Execução de `npm audit fix` para atualização segura do `package-lock.json`, eliminando todas as falhas de severidade alta e crítica sem introduzir *breaking changes* no Jest (mantendo apenas alertas moderados restritos ao ferramental de desenvolvimento).
