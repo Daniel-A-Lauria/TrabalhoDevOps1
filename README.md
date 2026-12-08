@@ -73,7 +73,7 @@ flowchart LR
         Exporter --> Prom
         Prom --> Grafana[Grafana Dashboard :3000]
     end
-
+```
    ## Relatório Simplificado de Análise de Riscos e Post-Mortem
 
 ### 1. Análise de Riscos (Preventiva)
