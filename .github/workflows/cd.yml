@@ -49,7 +49,7 @@ jobs:
       - name: Checkout do Repositório
         uses: actions/checkout@v4
 
-      # Extrai tags semânticas (v1.0.0, v1.0, etc.) e a tag 'latest'
+      # Extrai tags semânticas (v1.0.0, v1.0, etc.) e a tag 'latest' já em minúsculas
       - name: Extrair Metadados do Docker
         id: meta
         uses: docker/metadata-action@v5
@@ -60,7 +60,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      # Autenticação nativa e segura no GHCR sem palavras-passe manuais
+      # Autenticação nativa e segura no GHCR
       - name: Login no GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -68,26 +68,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Constrói a imagem localmente no runner para inspecioná-la antes do envio
+      # 1. Constrói a imagem localmente usando nome em minúsculas
       - name: Build da Imagem Docker para Escaneamento
         uses: docker/build-push-action@v5
         with:
           context: .
           load: true
-          tags: ghcr.io/${{ github.repository }}:scan-temp
+          tags: ghcr.io/daniel-a-lauria/trabalhodevops1:scan-temp
 
-      # Trivy: Escaneia sistema operacional (Alpine/Nginx) e pacotes da imagem
+      # 2. Trivy: Escaneia sistema operacional (Alpine/Nginx) e pacotes da imagem
       - name: Escaneamento de Vulnerabilidades de Contêiner (Trivy)
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ghcr.io/${{ github.repository }}:scan-temp
+          image-ref: ghcr.io/daniel-a-lauria/trabalhodevops1:scan-temp
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
           vuln-type: 'os,library'
           severity: 'CRITICAL'
 
-      # Só envia ao GHCR se a imagem passou limpa pelo Trivy
+      # 3. Só envia ao GHCR se a imagem passou limpa pelo Trivy
       - name: Publicar Imagem Validada no GHCR
         uses: docker/build-push-action@v5
         with:
@@ -100,5 +100,5 @@ jobs:
       - name: Simulação de Deploy
         run: |
           echo "Ambiente: Produção"
-          echo "Imagem validada e descarregada: ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version || 'latest' }}"
+          echo "Imagem validada e descarregada: ghcr.io/daniel-a-lauria/trabalhodevops1:${{ steps.meta.outputs.version || 'latest' }}"
           echo "Aplicação reiniciada e pronta para tráfego."
